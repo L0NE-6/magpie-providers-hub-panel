@@ -755,7 +755,7 @@ async function startLoginFlow() {
   })
 
   port = await new Promise((resolve, reject) => {
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(callback.port, callback.bindHost, () => {
       const addr = server.address()
       typeof addr === 'object' && addr !== null ? resolve(addr.port) : reject(new Error('无法获取端口'))
     })
@@ -763,7 +763,7 @@ async function startLoginFlow() {
   })
   server.unref() // 登录窗口是独立用户流程，不该吊住宿主的退出
 
-  return { loginUrl: `http://127.0.0.1:${port}/login`, result: result.finally(() => { clearTimeout(timer) }), close: closeServer }
+  return { loginUrl: oauthCallbackUrl(callback, port, '/login'), result: result.finally(() => { clearTimeout(timer) }), close: closeServer }
 }
 
 /** 拉目录：`GET {maas}/api/v1/model-manager/models`。 */
@@ -832,7 +832,8 @@ export const astudioChannel = {
    * ⚠️ 不在 authorize 里等登录：magpie 先拿 url 打开浏览器、再调 callback 等结果。
    *    url 已就绪（本地服务已在监听），登录在 `result` 上推进。
    */
-  async beginLogin(openBrowser) {
+  async beginLogin(openBrowser, opts = {}) {
+  const callback = oauthCallbackConfig(opts.options)
     const flow = await startLoginFlow()
     if (openBrowser) openBrowser(flow.loginUrl)
     return {
