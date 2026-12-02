@@ -69,7 +69,7 @@
 
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
-import { debugLog } from './shared.mjs'
+import { debugLog, oauthCallbackConfig, oauthCallbackUrl } from './shared.mjs'
 import {
   COSY_CHAT_PATH,
   COSY_MODELS_PATH,
@@ -538,7 +538,8 @@ setInterval(async () => {
  * 状态页：用户在网页里登录，插件在后台轮询 `deviceToken/poll`。
  * 设备流没有投递入口，所以这里**没有**粘贴框，也不接受任何外部 POST。
  */
-export async function beginLogin(openBrowser) {
+export async function beginLogin(openBrowser, opts = {}) {
+  const callback = oauthCallbackConfig(opts.options)
   const flow = await startDeviceFlow()
 
   let settleOk
@@ -631,7 +632,7 @@ export async function beginLogin(openBrowser) {
       fail(new Error(`状态页端口无法监听（${error.message}）`))
       resolve(undefined)
     })
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(callback.port, callback.bindHost, () => {
       if (done) return
       done = true
       server.unref()
@@ -663,7 +664,7 @@ export async function beginLogin(openBrowser) {
   pollTimer = setTimeout(() => { void tick() }, 0)
   pollTimer.unref?.()
 
-  const url = `http://127.0.0.1:${port}/login`
+  const url = oauthCallbackUrl(callback, port, '/login')
   // ⚠️ 插件自己开了浏览器窗口 ⇒ 必须回 `opened: true`，
   //    否则宿主会拿 url 再开一个系统默认浏览器窗口（AGENTS §6、marvis.mjs:2238 同款）。
   //    这里打开的是**授权页**，不是本地状态页 —— 用户要登录的是 qwenwork.ai。

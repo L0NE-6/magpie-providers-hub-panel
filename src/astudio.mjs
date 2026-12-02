@@ -39,7 +39,7 @@
 
 import { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
-import { assignExpiryBands, debugLog, notSignedIn } from './shared.mjs'
+import { assignExpiryBands, debugLog, notSignedIn, oauthCallbackConfig, oauthCallbackUrl } from './shared.mjs'
 import { isTrustedLoopbackRequest } from './login-security.mjs'
 
 const PROVIDER = 'astudio'
@@ -503,7 +503,8 @@ document.getElementById('refreshQr').addEventListener('click', loadQr);
 }
 
 /** 起本地 Carrier 服务，返回 loginUrl + result promise（对齐 DSH 的 startAstudioLoginFlow）。 */
-async function startLoginFlow() {
+async function startLoginFlow(opts = {}) {
+  const callback = oauthCallbackConfig(opts.options)
   let settleOk, settleFail
   const result = new Promise((resolve, reject) => { settleOk = resolve; settleFail = reject })
   /** 载体页流程状态（微信 Tab 当前二维码的 fd）。 */
@@ -755,7 +756,7 @@ async function startLoginFlow() {
   })
 
   port = await new Promise((resolve, reject) => {
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(callback.port, callback.bindHost, () => {
       const addr = server.address()
       typeof addr === 'object' && addr !== null ? resolve(addr.port) : reject(new Error('无法获取端口'))
     })
@@ -763,7 +764,7 @@ async function startLoginFlow() {
   })
   server.unref() // 登录窗口是独立用户流程，不该吊住宿主的退出
 
-  return { loginUrl: `http://127.0.0.1:${port}/login`, result: result.finally(() => { clearTimeout(timer) }), close: closeServer }
+  return { loginUrl: oauthCallbackUrl(callback, port, '/login'), result: result.finally(() => { clearTimeout(timer) }), close: closeServer }
 }
 
 /** 拉目录：`GET {maas}/api/v1/model-manager/models`。 */
@@ -832,8 +833,8 @@ export const astudioChannel = {
    * ⚠️ 不在 authorize 里等登录：magpie 先拿 url 打开浏览器、再调 callback 等结果。
    *    url 已就绪（本地服务已在监听），登录在 `result` 上推进。
    */
-  async beginLogin(openBrowser) {
-    const flow = await startLoginFlow()
+  async beginLogin(openBrowser, opts = {}) {
+    const flow = await startLoginFlow(opts)
     if (openBrowser) openBrowser(flow.loginUrl)
     return {
       url: flow.loginUrl,
