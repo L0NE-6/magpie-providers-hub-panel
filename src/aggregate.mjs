@@ -1142,7 +1142,13 @@ export const makeHubPlugin = (channel) => async (input, options = {}) => {
           async authorize() {
                   // ⚠ 把 loginMethods 条目的 `arg` 透传给渠道：多登录入口（如 marvis 的
                   //   QQ / 微信 / 本机导入）靠它区分点了哪个；不收参的渠道忽略即可。
-                  const started = await channel.beginLogin(openBrowser, { arg })
+                  // options 也一并传：oauthCallbackConfig(opts.options) 在 accio / lobsterai
+                  // 里已经读它，而这里此前只给 { arg }，于是那两个读到的永远是 undefined
+                  // （#3：远程部署时 oauthCallbackBaseUrl 设了也没用）。
+                  const started = await channel.beginLogin(openBrowser, {
+                    arg,
+                    options: channelOptions.get(channel.id) ?? {},
+                  })
                   // 登录前的本渠道账号槽：既判「重复登录是否已过期」，也用于认领旧槽
                   // （昵称缺失时代被写成渠道显示名的那种，见 resolveAccountId）。
                   const ownSlots = readOwnAuthEntries({ providerId: PROVIDER, withValue: true })
