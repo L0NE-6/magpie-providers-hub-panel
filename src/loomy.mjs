@@ -39,6 +39,7 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { isTrustedLoopbackRequest } from './login-security.mjs'
+import { oauthCallbackConfig, oauthCallbackUrl } from './shared.mjs'
 
 export const CHANNEL_ID = 'loomy'
 export const DISPLAY_NAME = 'Loomy (讯飞)'
@@ -882,7 +883,8 @@ document.getElementById('bgo').onclick = async () => {
  *     bind===0 → 回 need_phone，页面显示绑定表单；
  *   POST /wechat/complete → send_sms / verify_sms 完成绑定登录。
  */
-async function beginLogin(openBrowser) {
+async function beginLogin(openBrowser, opts = {}) {
+  const callback = oauthCallbackConfig(opts.options)
   const LOGIN_WINDOW_MS = 10 * 60 * 1000
   let settleOk, settleFail
   const result = new Promise((resolve, reject) => { settleOk = resolve; settleFail = reject })
@@ -1004,7 +1006,7 @@ async function beginLogin(openBrowser) {
       settled = true
       reject(error)
     })
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(callback.port, callback.bindHost, () => {
       settled = true
       server.on('error', () => {})
       // ⚠️ unref：登录窗口是独立的用户流程，不该吊住宿主进程的退出
@@ -1021,7 +1023,7 @@ async function beginLogin(openBrowser) {
   // uuid 在起服务前取好（失败则整个流程起不来）
   state.uuid = await fetchLoomyWechatUuid(randomUUID())
 
-  const url = `http://127.0.0.1:${port}/login`
+  const url = oauthCallbackUrl(callback, port, '/login')
   if (openBrowser) openBrowser(url)
   return { url, result, instructions: `在打开的页面里完成登录（微信扫码或短信），完成后本窗口自动继续。也可以手动打开：${url}` }
 }

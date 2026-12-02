@@ -29,7 +29,7 @@ const UA =
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { assignExpiryBands, debugLog } from './shared.mjs'
+import { assignExpiryBands, debugLog, oauthCallbackConfig, oauthCallbackUrl } from './shared.mjs'
 import { isTrustedLoopbackRequest } from './login-security.mjs'
 
 const REQUEST_TIMEOUT_MS = 30_000
@@ -575,7 +575,8 @@ $('go-jwt').addEventListener('click', async () => {
    *   ② 手机号 + 密码（调 API）
    *   ③ 粘贴 JWT + 组织码
    */
-  async function beginLogin(openBrowser) {
+  async function beginLogin(openBrowser, opts = {}) {
+    const callback = oauthCallbackConfig(opts.options)
     const { createServer } = await import('node:http')
     let settleOk, settleFail
     const result = new Promise((resolve, reject) => { settleOk = resolve; settleFail = reject })
@@ -713,9 +714,9 @@ $('go-jwt').addEventListener('click', async () => {
         sendJson(res, 200, { ok: false, message: error?.message ?? String(error) })
       }
     })
-    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    await new Promise((resolve) => server.listen(callback.port, callback.bindHost, resolve))
     port = server.address().port
-    const url = `http://127.0.0.1:${port}/login`
+    const url = oauthCallbackUrl(callback, port, '/login')
     try { openBrowser?.(url) } catch { /* ignore */ }
     return { url, result }
   }

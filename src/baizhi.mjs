@@ -55,6 +55,7 @@ import {
   anthropicJsonToOpenAi,
   rememberModelMeta,
 } from './anthropic-bridge.mjs'
+import { oauthCallbackConfig, oauthCallbackUrl } from './shared.mjs'
 
 export const CHANNEL_ID = 'baizhi'
 export const DISPLAY_NAME = '百智云'
@@ -805,7 +806,8 @@ document.getElementById('go').onclick = async () => {
  * beginLogin：拉起浏览器（独立 profile、可见、detached）→ 用户登控制台 →
  * CDP 读两枚 cookie → 大模型商店换 sk- → settle。粘贴路随时可用（本地页表单）。
  */
-async function beginLogin(openBrowser) {
+async function beginLogin(openBrowser, opts = {}) {
+  const callback = oauthCallbackConfig(opts.options)
   let settleOk, settleFail
   const result = new Promise((resolve, reject) => { settleOk = resolve; settleFail = reject })
   result.catch(() => {})
@@ -875,7 +877,7 @@ async function beginLogin(openBrowser) {
   port = await new Promise((resolve, reject) => {
     let done = false
     server.once('error', (error) => { if (!done) { done = true; reject(error) } })
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(callback.port, callback.bindHost, () => {
       done = true
       server.unref()
       const addr = server.address()
@@ -886,7 +888,10 @@ async function beginLogin(openBrowser) {
     throw error
   })
 
-  const url = `http://127.0.0.1:${port}/login?token=${encodeURIComponent(loginToken)}`
+  // token 走 searchParams：oauthCallbackUrl 把 callbackPath 整段塞进 url.pathname
+  const loginUrl = new URL(oauthCallbackUrl(callback, port, '/login'))
+  loginUrl.searchParams.set('token', loginToken)
+  const url = loginUrl.toString()
   if (openBrowser) openBrowser(url)
 
   // 后台登录循环：等两枚 cookie → 换 Key → settle（换不到 Key 时进宽限轮询）
