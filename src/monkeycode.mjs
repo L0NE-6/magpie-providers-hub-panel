@@ -47,6 +47,7 @@ import {
 } from './monkeycode-bridge.mjs'
 import { findBrowser, newProfileDir, sweepProfiles, launchLoginBrowser, closeSession } from './magicrew-browser.mjs'
 import { createLoginToken, hasLoginAuthorization, hasLoginToken, isSameOriginPost } from './login-security.mjs'
+import { oauthCallbackConfig, oauthCallbackUrl } from './shared.mjs'
 
 export const CHANNEL_ID = 'monkeycode'
 export const DISPLAY_NAME = 'MonkeyCode'
@@ -854,7 +855,8 @@ document.getElementById('go').onclick = async () => {
  * ⚠️ 匿名会话 cookie 在窗口打开时就存在 —— 「读到 cookie」≠「已登录」，
  *   兑换 401 时必须继续等（isMonkeycodeSessionExpiredError 语义）。
  */
-async function beginLoginFor(site, openBrowser) {
+async function beginLoginFor(site, openBrowser, opts = {}) {
+  const callback = oauthCallbackConfig(opts.options)
   // ⚠️ 15 分钟：浏览器登录要用户在官方页完成操作，6 分钟实测不够（真机 2026-11-04
   //   用户登录到一半窗口到点 → settle(false) 关服务，页面残留「等待会话」）
   const LOGIN_WINDOW_MS = 15 * 60 * 1000
@@ -946,7 +948,7 @@ async function beginLoginFor(site, openBrowser) {
       settled = true
       reject(error)
     })
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(callback.port, callback.bindHost, () => {
       settled = true
       server.unref()
       server.on('error', () => {})
@@ -1008,7 +1010,10 @@ async function beginLoginFor(site, openBrowser) {
     }
   })()
 
-  const url = `http://127.0.0.1:${port}/login?token=${encodeURIComponent(loginToken)}`
+  // token 走 searchParams：oauthCallbackUrl 把 callbackPath 整段塞进 url.pathname
+  const loginUrl = new URL(oauthCallbackUrl(callback, port, '/login'))
+  loginUrl.searchParams.set('token', loginToken)
+  const url = loginUrl.toString()
   if (openBrowser) openBrowser(url)
   return {
     url,
@@ -1030,7 +1035,7 @@ function makeChannel(site) {
     // 只把 `deepseek-flash` 发给网关 → 网关 403 Forbidden（真机实测）。
     modelHasSlash: true,
     fallbackModels: catalogOf(),
-    beginLogin: (openBrowser) => beginLoginFor(site, openBrowser),
+    beginLogin: (openBrowser, opts = {}) => beginLoginFor(site, openBrowser, opts),
     loginMethods: [{ label: '浏览器登录（官方页登录自动换 Key）或手动粘贴' }],
     // ⚠️ 无 refresh 端点（诚实标记）：网关 Key 是长期静态材料
     async refresh() {
